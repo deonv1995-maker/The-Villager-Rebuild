@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getRenderGpuProfile } from '../rendering/RenderGpuProfile.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSET_PATHS } from '../data/AssetPaths.js';
 import { PROFILE_NAME_MAX_LENGTH } from '../persistence/PlayerProfileStore.js';
@@ -234,7 +235,7 @@ export class TitleSceneApp {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      antialias: getRenderGpuProfile().antialias,
       powerPreference: 'high-performance'
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;

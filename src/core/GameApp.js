@@ -40,6 +40,7 @@ class RenderDiagnostics {
     this.renderSubmittedMeshes = new Map();
     this.lastRenderSubmissions = Object.freeze({});
     this.lastRenderInfo = Object.freeze({ calls: 0, triangles: 0 });
+    this.contextInfo = null;
 
     const params = new URLSearchParams(globalThis.location?.search ?? '');
     this.enabled = params.get(RENDER_DIAGNOSTICS_QUERY) === '1';
@@ -81,6 +82,12 @@ class RenderDiagnostics {
     const island = game.island;
     const player = game.playerPosition;
     if (!camera || !island || !player) return;
+    const renderer = game.sceneSystem.renderer;
+    if (!this.contextInfo) {
+      const gl = renderer.getContext();
+      const attrs = gl.getContextAttributes();
+      this.contextInfo = { aa: attrs?.antialias, depth: gl.getParameter(gl.DEPTH_BITS) };
+    }
 
     const terrainHeight = (x, z) => {
       const value = island.heightAt?.(x, z);
@@ -139,6 +146,7 @@ class RenderDiagnostics {
       `LOS→Ranger ${hitLabel(playerProbe.hit)} / ${fixed(playerProbe.distance)}m`,
       `ray depth ${hitLabel(centerDepthHit)}`,
       this.#renderSubmissionLine(),
+      `GPU ${game.sceneSystem.gpuProfile.mode} AA ${this.contextInfo.aa === undefined ? '?' : Number(this.contextInfo.aa)} depth ${this.contextInfo.depth} shadow ${Number(renderer.shadowMap.enabled)}`,
       `gpu calls ${this.lastRenderInfo.calls ?? 0}  tris ${this.lastRenderInfo.triangles ?? 0}`,
       `cave A/B/P ${cave.activeChunkCount ?? 0}/${cave.builtNaturalChunkCount ?? 0}/${cave.pendingNaturalChunkRebuildCount ?? 0}  openings ${cave.surfaceOpeningCount ?? 0}/${cave.publishedNaturalEntranceCount ?? 0}`,
       `depth ${fixed(depth)}  fog ${fixed(fogDensity)}  open P/C ${Number(playerSurfaceOpen)}/${Number(cameraSurfaceOpen)}`,
