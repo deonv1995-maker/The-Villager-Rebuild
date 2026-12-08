@@ -149,16 +149,22 @@ export class UndergroundTunnelingSystem {
       name: 'deep-cave-lava-material',
       fog: true,
       side: THREE.DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uPulseStrength: {
-          value: THREE.MathUtils.clamp(
-            Number(this.config.naturalLavaPulseStrength) || 0,
-            0,
-            0.35
-          )
+      // ShaderMaterial does not populate fog uniforms automatically. Three's
+      // WebGLMaterials.refreshFogUniforms writes into these entries whenever
+      // the pool enters the view, even when terrain occludes it.
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.fog,
+        {
+          uTime: { value: 0 },
+          uPulseStrength: {
+            value: THREE.MathUtils.clamp(
+              Number(this.config.naturalLavaPulseStrength) || 0,
+              0,
+              0.35
+            )
+          }
         }
-      },
+      ]),
       vertexShader: `
         varying vec3 vWorldPosition;
         varying vec2 vLavaPosition;

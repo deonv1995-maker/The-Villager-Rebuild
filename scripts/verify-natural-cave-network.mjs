@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { WebGLMaterials } from 'three/src/renderers/webgl/WebGLMaterials.js';
 import { EXPLORATION_WORLD } from '../src/data/ExplorationRegionDefinitions.js';
 import { UNDERGROUND_TUNNELING } from '../src/data/UndergroundTunnelingDefinitions.js';
 import { PLAYER_TRAVERSAL_TUNING } from '../src/data/PlayerTraversalTuning.js';
@@ -171,6 +172,29 @@ assert.equal(
   true,
   'lava must participate in deep-cave distance fog'
 );
+// Exercise the actual pinned Three.js fog-uniform upload preparation, not
+// just the ShaderMaterial.fog flag. Missing fogColor caused an exception on
+// the first inland lava draw, aborting the remaining main-camera draw list.
+const lavaUniforms = world.tunneling.lavaMaterial.uniforms;
+const fogUploader = WebGLMaterials({
+  getRenderTarget: () => null,
+  outputColorSpace: THREE.SRGBColorSpace
+}, null);
+const expFog = new THREE.FogExp2(0x123456, 0.017);
+const linearFog = new THREE.Fog(0x654321, 3, 96);
+assert.notEqual(lavaUniforms.fogColor.value, THREE.UniformsLib.fog.fogColor.value,
+  'lava must own cloned fog uniforms, not mutate Three.js shared defaults');
+assert.notEqual(lavaUniforms.fogColor.value, startupWorld.tunneling.lavaMaterial.uniforms.fogColor.value,
+  'independent world instances must not share mutable fog colors');
+assert.doesNotThrow(() => fogUploader.refreshFogUniforms(lavaUniforms, expFog),
+  'inland lava draw must not abort the renderer when exponential fog is active');
+assert.equal(lavaUniforms.fogDensity.value, expFog.density);
+assert.doesNotThrow(() => fogUploader.refreshFogUniforms(lavaUniforms, linearFog),
+  'lava must also satisfy the linear fog uniform contract');
+assert.equal(lavaUniforms.fogNear.value, linearFog.near);
+assert.equal(lavaUniforms.fogFar.value, linearFog.far);
+assert.ok(Number.isFinite(lavaUniforms.uPulseStrength.value));
+assert.equal(lavaUniforms.uTime.value, 0);
 assert.ok(
   UNDERGROUND_TUNNELING.naturalLavaEdgeVariation >= 0.2,
   'lava shoreline variation must remain visibly non-circular'
