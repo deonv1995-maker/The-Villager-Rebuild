@@ -67,3 +67,7 @@ Tree harvesting and camera occlusion use that registry, so chopping/fading still
 - Keep collision/simulation authority independent from whether queued presentation geometry has finished materializing.
 - Keep world scatter budgets bounded when mainland area increases; do not scale object counts directly with total land area without mobile profiling.
 - New world dressing that can become numerous should register with `WorldChunkSystem` rather than attaching directly to the permanent root.
+
+## Directional rendering investigation (2026-12-08)
+
+PRs #435–437 document device evidence: the Ranger is projected within the frustum, no CPU ray occluder was found, and disappearance persists with distance-only chunk visibility. This rules out chunk-frustum rejection as the sole cause. The remaining GPU/rendering hypothesis is not yet proven. The normal renderer policy remains unchanged. Query-gated `renderDebug=1&renderGpu=compat` disables context MSAA and GPU shadow maps together for a compatibility comparison; `renderGpu=no-aa` and `renderGpu=no-shadows` isolate each variable individually. Both title and gameplay must use the same context-creation option because WebGL context attributes are immutable once the shared canvas creates its first context. The overlay reports actual antialias and depth bits plus the shadow-map state, alongside existing render submission counts. A new page load is needed to change context attributes. No save, terrain, collision, camera or chunk rules are changed. This is a device-test candidate, not a verified root-cause repair.

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getRenderGpuProfile } from './RenderGpuProfile.js';
 
 const CAMERA_FRAME_DT_MAX = 0.05;
 const CAMERA_FRAME_MIN_WEIGHT = 0.001;
@@ -22,9 +23,10 @@ export class SceneSystem {
     this.cameraShakeBasePosition = new THREE.Vector3();
     this.cameraShakeBaseQuaternion = new THREE.Quaternion();
 
+    this.gpuProfile = getRenderGpuProfile();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: this.gpuProfile.antialias,
       powerPreference: 'high-performance'
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;

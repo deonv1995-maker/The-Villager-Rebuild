@@ -145,6 +145,7 @@ export class CelestialShadowSystem {
     }
     this.scene = sceneSystem.scene;
     this.renderer = sceneSystem.renderer;
+    this.shadowsEnabled = sceneSystem.gpuProfile?.shadows !== false;
     this.light = sceneSystem.lighting.sun;
     this.player = player;
     this.terrain = terrain;
@@ -183,13 +184,14 @@ export class CelestialShadowSystem {
   }
 
   requestLightRefresh(light) {
-    if (!light?.shadow) return false;
+    if (!this.shadowsEnabled || !light?.shadow) return false;
     light.shadow.needsUpdate = true;
     this.renderer.shadowMap.needsUpdate = true;
     return true;
   }
 
   requestRefresh() {
+    if (!this.shadowsEnabled) return false;
     this.light.shadow.needsUpdate = true;
     this.renderer.shadowMap.needsUpdate = true;
     return true;
@@ -214,14 +216,14 @@ export class CelestialShadowSystem {
   }
 
   #configureRenderer() {
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = this.shadowsEnabled;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
   }
 
   #configureLight() {
     const shadow = this.light.shadow;
-    this.light.castShadow = true;
+    this.light.castShadow = this.shadowsEnabled;
     shadow.autoUpdate = false;
     shadow.mapSize.set(CELESTIAL_SHADOWS.mapSize, CELESTIAL_SHADOWS.mapSize);
     shadow.camera.left = -CELESTIAL_SHADOWS.cameraHalfSize;

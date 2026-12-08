@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
+import { getRenderGpuProfile } from '../src/rendering/RenderGpuProfile.js';
 import { UNDERGROUND_TUNNELING } from '../src/data/UndergroundTunnelingDefinitions.js';
 import { WorldChunkSystem } from '../src/world/WorldChunkSystem.js';
 import { WorldCollisionSystem } from '../src/world/WorldCollisionSystem.js';
@@ -376,4 +377,17 @@ assert.ok(
   'full repository checks must include runtime performance-boundary regression'
 );
 
+assert.deepEqual(getRenderGpuProfile(''), { mode: 'default', antialias: true, shadows: true });
+assert.deepEqual(getRenderGpuProfile('?renderGpu=compat'), getRenderGpuProfile(''), 'compatibility must require explicit diagnostics');
+assert.deepEqual(getRenderGpuProfile('?renderDebug=1&renderGpu=no-aa'), { mode: 'no-aa', antialias: false, shadows: true });
+assert.deepEqual(getRenderGpuProfile('?renderDebug=1&renderGpu=no-shadows'), { mode: 'no-shadows', antialias: true, shadows: false });
+assert.deepEqual(getRenderGpuProfile('?renderDebug=1&renderGpu=compat'), { mode: 'compat', antialias: false, shadows: false });
+assert.deepEqual(getRenderGpuProfile('?renderDebug=1&renderGpu=unknown'), getRenderGpuProfile(''));
+const [sceneSource, titleSource, shadowSource] = await Promise.all([
+  readFile('src/rendering/SceneSystem.js', 'utf8'),
+  readFile('src/startup/TitleSceneApp.js', 'utf8'),
+  readFile('src/rendering/CelestialShadowSystem.js', 'utf8')
+]);
+assert.ok(sceneSource.includes('antialias: this.gpuProfile.antialias') && titleSource.includes('antialias: getRenderGpuProfile().antialias'), 'both canvas context owners must honor the same AA profile');
+assert.ok(shadowSource.includes('this.renderer.shadowMap.enabled = this.shadowsEnabled') && shadowSource.includes('this.light.castShadow = this.shadowsEnabled'), 'compatibility must disable actual shadow submission, not just shadow refresh');
 console.log('Runtime invalidation and frame-allocation performance boundaries verified');
