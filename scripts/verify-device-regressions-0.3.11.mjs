@@ -251,7 +251,7 @@ assert.ok(
 
 assert.ok(
   gameAppSource.includes('beforeRender()') &&
-  gameAppSource.includes('afterRender()') &&
+  gameAppSource.includes('afterRender(frameError = null)') &&
   gameAppSource.includes('#recordRenderSubmission(object)') &&
   gameAppSource.includes('object.onBeforeRender = (...args) =>'),
   'Render diagnostics must capture the meshes Three.js actually submits instead of inferring draw state from scene visibility'
@@ -265,7 +265,7 @@ assert.ok(
 );
 assert.ok(
   gameAppSource.includes('this.renderDiagnostics?.beforeRender?.()') &&
-  gameAppSource.includes('this.renderDiagnostics?.afterRender?.()'),
+  gameAppSource.includes('this.renderDiagnostics?.afterRender?.(renderError)'),
   'Render submission sampling must bracket the real SceneSystem render call'
 );
 
