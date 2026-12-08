@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RenderDrawDiagnostics, describeRenderObject } from '../rendering/RenderDrawDiagnostics.js';
 import { SceneSystem } from '../rendering/SceneSystem.js';
 import { TestIslandSystem } from '../world/TestIslandSystem.js';
 import { GatherableSystem } from '../world/GatherableSystem.js';
@@ -41,9 +42,16 @@ class RenderDiagnostics {
     this.lastRenderSubmissions = Object.freeze({});
     this.lastRenderInfo = Object.freeze({ calls: 0, triangles: 0 });
     this.contextInfo = null;
+    this.drawDiagnostics = null;
+    this.lastDrawTrace = null;
+    this.lastSubmittedObject = 'none';
+    this.lastFrameSubmittedObject = 'none';
+    this.candidateMeshes = new Map();
+    this.lastCandidates = Object.freeze({});
 
     const params = new URLSearchParams(globalThis.location?.search ?? '');
     this.enabled = params.get(RENDER_DIAGNOSTICS_QUERY) === '1';
+    this.recoverDraws = this.enabled && params.get('renderRecover') === '1';
     this.element = null;
     if (!this.enabled || typeof document === 'undefined') return;
 
@@ -146,6 +154,8 @@ class RenderDiagnostics {
       `LOS→Ranger ${hitLabel(playerProbe.hit)} / ${fixed(playerProbe.distance)}m`,
       `ray depth ${hitLabel(centerDepthHit)}`,
       this.#renderSubmissionLine(),
+      `eligible T${this.lastCandidates.T ?? 0} Tr${this.lastCandidates.Tr ?? 0} G${this.lastCandidates.G ?? 0} R${this.lastCandidates.R ?? 0} Res${this.lastCandidates.Res ?? 0} P${this.lastCandidates.P ?? 0} W${this.lastCandidates.W ?? 0} · ${island.assetMode}`,
+      ...this.#drawTraceLines(),
       `GPU ${game.sceneSystem.gpuProfile.mode} AA ${this.contextInfo.aa === undefined ? '?' : Number(this.contextInfo.aa)} depth ${this.contextInfo.depth} shadow ${Number(renderer.shadowMap.enabled)}`,
       `gpu calls ${this.lastRenderInfo.calls ?? 0}  tris ${this.lastRenderInfo.triangles ?? 0}`,
       `cave A/B/P ${cave.activeChunkCount ?? 0}/${cave.builtNaturalChunkCount ?? 0}/${cave.pendingNaturalChunkRebuildCount ?? 0}  openings ${cave.surfaceOpeningCount ?? 0}/${cave.publishedNaturalEntranceCount ?? 0}`,
@@ -159,20 +169,38 @@ class RenderDiagnostics {
     const scene = this.game.sceneSystem?.scene;
     if (!scene) return;
 
+    const { renderer, camera } = this.game.sceneSystem;
+    this.drawDiagnostics ??= new RenderDrawDiagnostics(renderer, camera, { recover: this.recoverDraws });
+    this.drawDiagnostics.beginFrame();
     this.renderSubmittedMeshes = new Map();
+    this.candidateMeshes = new Map();
+    this.lastSubmittedObject = 'none';
     scene.traverse(object => {
-      if (!object?.isMesh || this.instrumentedMeshes.has(object)) return;
+      if (!(object?.isMesh || object?.isLine || object?.isPoints || object?.isSprite)) return;
+      // Count hierarchy/layer/material visibility before Three.js's own frustum test.
+      if (this.#isWorldVisible(object) && object.layers.test(camera.layers)) {
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        const category = this.#renderCategory(object);
+        if (category && materials.some(material => material && material.visible !== false)) {
+          this.candidateMeshes.set(category, (this.candidateMeshes.get(category) ?? 0) + 1);
+        }
+      }
+      if (this.instrumentedMeshes.has(object)) return;
       const previous = object.onBeforeRender;
       object.onBeforeRender = (...args) => {
-        previous?.apply(object, args);
+        this.lastSubmittedObject = describeRenderObject(object, args[4]);
         this.#recordRenderSubmission(object);
+        previous?.apply(object, args);
       };
       this.instrumentedMeshes.add(object);
     });
   }
 
-  afterRender() {
+  afterRender(frameError = null) {
     if (!this.enabled) return;
+    this.lastDrawTrace = this.drawDiagnostics?.snapshot(frameError) ?? null;
+    this.lastFrameSubmittedObject = this.lastSubmittedObject;
+    this.lastCandidates = Object.freeze(Object.fromEntries(this.candidateMeshes));
     const snapshot = {};
     for (const [category, objects] of this.renderSubmittedMeshes) {
       snapshot[category] = objects.size;
@@ -184,6 +212,18 @@ class RenderDiagnostics {
       calls: Number(info?.calls) || 0,
       triangles: Number(info?.triangles) || 0
     });
+  }
+
+  #drawTraceLines() {
+    const trace = this.lastDrawTrace;
+    if (!trace) return ['draw trace pending'];
+    const status = trace.frameError ? 'ABORT' : trace.failed ? 'PARTIAL' : 'OK';
+    return [
+      `render ${status} ${trace.completed}/${trace.attempted} failed ${trace.failed} recover ${Number(this.recoverDraws)}`,
+      `last draw ${trace.lastAttempt}`,
+      ...(trace.firstFailure ? [`DRAW ERR ${trace.firstFailure}`] : []),
+      ...(trace.frameError ? [`FRAME ERR ${trace.frameError} · hook ${this.lastFrameSubmittedObject}`] : [])
+    ];
   }
 
   #recordRenderSubmission(object) {
@@ -599,10 +639,14 @@ export class GameApp {
       }
     } finally {
       this.renderDiagnostics?.beforeRender?.();
+      let renderError = null;
       try {
         this.sceneSystem.render();
+      } catch (error) {
+        renderError = error;
+        throw error;
       } finally {
-        this.renderDiagnostics?.afterRender?.();
+        this.renderDiagnostics?.afterRender?.(renderError);
         requestAnimationFrame(this.#frame);
       }
     }
